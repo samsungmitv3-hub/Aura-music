@@ -496,7 +496,8 @@
     let webAudioRouted = false;
 
     function setupForegroundGainRouting() {
-      if (webAudioRouted || !htmlAudio) return;
+      // On iOS, keep <audio> directly on Apple's native media pipeline so minimizing/locking never suspends playback
+      if (IS_IOS_DEVICE || webAudioRouted || !htmlAudio) return;
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return;
       try {
@@ -512,23 +513,10 @@
       }
     }
 
-    // Keep iOS background & lock-screen playback uninterrupted while allowing foreground GainNode volume control
+    // Resume playback seamlessly if iOS briefly interrupts audio session on minimize/lock
     document.addEventListener('visibilitychange', () => {
-      if (!webAudioRouted || !audioCtx || !masterGainNode || !mediaSourceNode) return;
-      if (document.visibilityState === 'hidden') {
-        try {
-          masterGainNode.disconnect();
-          mediaSourceNode.disconnect();
-          mediaSourceNode.connect(audioCtx.destination);
-        } catch (e) {}
-      } else if (document.visibilityState === 'visible') {
-        try {
-          if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-          mediaSourceNode.disconnect();
-          mediaSourceNode.connect(masterGainNode);
-          masterGainNode.connect(audioCtx.destination);
-          masterGainNode.gain.setTargetAtTime(state.volume, audioCtx.currentTime, 0.015);
-        } catch (e) {}
+      if (document.visibilityState === 'hidden' && state.isPlaying && htmlAudio && htmlAudio.paused) {
+        htmlAudio.play().catch(() => {});
       }
     });
 
